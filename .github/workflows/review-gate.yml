@@ -290,3 +290,374 @@ jobs:
               fi ;;
             *) echo "::error::CodeRabbit did not review: $cr_title ($cr_concl)"; exit 1 ;;
           esac
+      - name: Fail an open bot thread with no reply
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # Fail an open bot thread that has no reply.
+          cat > "${RUNNER_TEMP}/merge_ready.py" <<'MERGE_READY_PY'
+          """Decide whether a pull request is merge-ready."""
+
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          from collections.abc import Mapping, Sequence
+
+          Run = Mapping[str, object]
+          BOTS = frozenset({"coderabbitai", "cubic-dev-ai"})
+          BAD_CONCLUSIONS = frozenset({"failure", "failed", "cancelled", "timed_out"})
+          BAD_STATES = frozenset(
+              {"failure", "error", "failed", "cancelled", "timed_out", "pending"}
+          )
+          SPEC = re.compile(r"^([^/\s]+)/([^#\s]+)#(\d+)$")
+          SHA = re.compile(r"[0-9a-f]{40}")
+          THREADS = """
+          query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
+            repository(owner: $owner, name: $name) {
+              pullRequest(number: $number) {
+                reviewThreads(first: 100, after: $cursor) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes {
+                    id
+                    isResolved
+                    isOutdated
+                    comments(first: 100) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes { author { login } url }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          """
+          COMMENTS = """
+          query($id: ID!, $cursor: String) {
+            node(id: $id) {
+              ... on PullRequestReviewThread {
+                comments(first: 100, after: $cursor) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes { author { login } url }
+                }
+              }
+            }
+          }
+          """
+
+
+          def text(value: object) -> str:
+              """Return a string field, or an empty string."""
+              if isinstance(value, str):
+                  return value
+              return ""
+
+
+          def record_id(item: Run) -> int:
+              """Return the numeric record id, or -1 when the id is absent."""
+              value = item.get("id")
+              if isinstance(value, int):
+                  return value
+              return -1
+
+
+          def newest(items: Sequence[Run], key: str) -> list[Run]:
+              """Return the newest record for each name."""
+              # A newer run of one name replaces an older run of that name.
+              chosen: dict[str, Run] = {}
+              for item in items:
+                  name = item.get(key)
+                  if not isinstance(name, str):
+                      continue
+                  previous = chosen.get(name)
+                  if previous is None or record_id(item) >= record_id(previous):
+                      chosen[name] = item
+              return list(chosen.values())
+
+
+          def blocking_checks(runs: Sequence[Run]) -> list[str]:
+              """Return a reason for each newest failed, cancelled, timed out, or pending check."""
+              reasons: list[str] = []
+              for run in newest(runs, "name"):
+                  if run.get("conclusion") == "skipped":
+                      continue
+                  url = text(run.get("html_url"))
+                  name = text(run.get("name")) or "check"
+                  if run.get("status") != "completed":
+                      state = text(run.get("status")) or "pending"
+                      reasons.append(f"{url} is {state} ({name})")
+                      continue
+                  conclusion = run.get("conclusion")
+                  if conclusion in BAD_CONCLUSIONS:
+                      reasons.append(f"{url} is {conclusion} ({name})")
+              return reasons
+
+
+          def blocking_statuses(statuses: Sequence[Run]) -> list[str]:
+              """Return a reason for each newest failed, cancelled, timed out, or pending status."""
+              reasons: list[str] = []
+              for status in newest(statuses, "context"):
+                  state = status.get("state")
+                  if state not in BAD_STATES:
+                      continue
+                  url = text(status.get("target_url"))
+                  name = text(status.get("context")) or "status"
+                  reasons.append(f"{url} is {state} ({name})")
+              return reasons
+
+
+          def comment_login(comment: Run) -> str | None:
+              """Return the comment author login."""
+              author = comment.get("author") or {}
+              if not isinstance(author, Mapping):
+                  return None
+              login = author.get("login")
+              if isinstance(login, str) and login:
+                  return login
+              return None
+
+
+          def blocking_threads(threads: Sequence[Run]) -> list[str]:
+              """Return a URL for each open bot thread that has no reply."""
+              # The first comment author is coderabbitai or cubic-dev-ai.
+              # A resolved thread passes. An outdated thread passes.
+              # A reply from another author passes.
+              reasons: list[str] = []
+              for thread in threads:
+                  if thread.get("isResolved") or thread.get("isOutdated"):
+                      continue
+                  comments = thread.get("comments") or {}
+                  if not isinstance(comments, Mapping):
+                      continue
+                  nodes = comments.get("nodes") or []
+                  if not isinstance(nodes, Sequence) or isinstance(nodes, str) or not nodes:
+                      continue
+                  first = nodes[0]
+                  if not isinstance(first, Mapping):
+                      continue
+                  author = comment_login(first)
+                  if author not in BOTS:
+                      continue
+                  replied = False
+                  for comment in nodes[1:]:
+                      if isinstance(comment, Mapping) and comment_login(comment) not in (
+                          None,
+                          author,
+                      ):
+                          replied = True
+                          break
+                  if replied:
+                      continue
+                  reasons.append(f"{text(first.get('url'))} has no reply")
+              return reasons
+
+
+          def reasons_for(
+              runs: Sequence[Run], statuses: Sequence[Run], threads: Sequence[Run]
+          ) -> list[str]:
+              """Return every merge-ready failure for these records."""
+              return [
+                  *blocking_checks(runs),
+                  *blocking_statuses(statuses),
+                  *blocking_threads(threads),
+              ]
+
+
+          def gh_json(args: list[str], payload: bytes | None = None) -> object:
+              """Return parsed JSON from the gh api."""
+              env = os.environ.copy()
+              env["CLICOLOR_FORCE"] = "0"
+              env["FORCE_COLOR"] = "0"
+              env["NO_COLOR"] = "1"
+              raw = subprocess.check_output(
+                  ["gh", "api", *args], input=payload, env=env, timeout=60
+              )
+              # This host forces color even when stdout is a pipe.
+              cleaned = re.sub(r"\x1b\[[0-9;]*m", "", raw.decode())
+              return json.loads(cleaned)
+
+
+          def graphql(query: str, variables: dict[str, object]) -> dict[str, object]:
+              """Return one GraphQL object, or stop when GitHub reports an error."""
+              data = gh_json(
+                  ["graphql", "--input", "-"],
+                  json.dumps({"query": query, "variables": variables}).encode(),
+              )
+              if not isinstance(data, dict) or data.get("errors"):
+                  raise TypeError("GitHub does not return the review threads.")
+              return data
+
+
+          def comment_page(thread_id: object, cursor: object) -> tuple[list[object], Run]:
+              """Read one later page of comments on a review thread."""
+              data = graphql(COMMENTS, {"id": thread_id, "cursor": cursor})
+              node = (data.get("data") or {}) if isinstance(data.get("data"), dict) else {}
+              thread = node.get("node") if isinstance(node, dict) else None
+              comments = thread.get("comments") if isinstance(thread, dict) else None
+              if not isinstance(comments, dict):
+                  raise TypeError("GitHub does not return the review threads.")
+              nodes = comments.get("nodes")
+              info = comments.get("pageInfo")
+              if not isinstance(nodes, list) or not isinstance(info, dict):
+                  raise TypeError("GitHub does not return the review threads.")
+              return nodes, info
+
+
+          def fetch_threads(repo: str, number: int) -> list[Run]:
+              """Read every review thread on the pull request."""
+              owner, name = repo.split("/", 1)
+              threads: list[Run] = []
+              cursor: object = None
+              while True:
+                  data = graphql(
+                      THREADS,
+                      {"owner": owner, "name": name, "number": number, "cursor": cursor},
+                  )
+                  repository = (
+                      data["data"]["repository"] if isinstance(data.get("data"), dict) else None
+                  )
+                  pull = repository.get("pullRequest") if isinstance(repository, dict) else None
+                  if not isinstance(pull, dict):
+                      raise TypeError("GitHub does not return the pull request.")
+                  connection = pull.get("reviewThreads")
+                  if not isinstance(connection, dict):
+                      raise TypeError("GitHub does not return the review threads.")
+                  nodes = connection.get("nodes")
+                  info = connection.get("pageInfo")
+                  if not isinstance(nodes, list) or not isinstance(info, dict):
+                      raise TypeError("GitHub does not return the review threads.")
+                  for node in nodes:
+                      if not isinstance(node, dict):
+                          raise TypeError("GitHub does not return the review threads.")
+                      comments = node.get("comments")
+                      if not isinstance(comments, dict):
+                          raise TypeError("GitHub does not return the review threads.")
+                      comment_nodes = comments.get("nodes")
+                      comment_info = comments.get("pageInfo")
+                      if not isinstance(comment_nodes, list) or not isinstance(
+                          comment_info, dict
+                      ):
+                          raise TypeError("GitHub does not return the review threads.")
+                      while comment_info.get("hasNextPage"):
+                          more, comment_info = comment_page(
+                              node.get("id"), comment_info.get("endCursor")
+                          )
+                          comment_nodes.extend(more)
+                      threads.append(
+                          {
+                              "isResolved": node.get("isResolved"),
+                              "isOutdated": node.get("isOutdated"),
+                              "comments": {"nodes": comment_nodes},
+                          }
+                      )
+                  if not info.get("hasNextPage"):
+                      return threads
+                  cursor = info.get("endCursor")
+
+
+          def fetch_check_runs(repo: str, sha: str) -> list[Run]:
+              """Read check runs for one commit."""
+              pages = gh_json(
+                  [
+                      "--paginate",
+                      "--slurp",
+                      f"repos/{repo}/commits/{sha}/check-runs?filter=latest&per_page=100",
+                  ]
+              )
+              if not isinstance(pages, list):
+                  raise TypeError("GitHub does not return the check runs.")
+              runs: list[Run] = []
+              for page in pages:
+                  if not isinstance(page, dict) or not isinstance(page.get("check_runs"), list):
+                      raise TypeError("GitHub does not return the check runs.")
+                  for run in page["check_runs"]:
+                      if not isinstance(run, dict):
+                          raise TypeError("GitHub does not return the check runs.")
+                      runs.append(run)
+              return runs
+
+
+          def fetch_statuses(repo: str, sha: str) -> list[Run]:
+              """Read commit statuses for one commit."""
+              data = gh_json([f"repos/{repo}/commits/{sha}/status"])
+              if not isinstance(data, dict) or not isinstance(data.get("statuses"), list):
+                  raise TypeError("GitHub does not return the commit statuses.")
+              statuses: list[Run] = []
+              for status in data["statuses"]:
+                  if not isinstance(status, dict):
+                      raise TypeError("GitHub does not return the commit statuses.")
+                  statuses.append(status)
+              return statuses
+
+
+          def parse_spec(spec: str) -> tuple[str, int]:
+              """Return the owner/repo and the pull request number."""
+              match = SPEC.fullmatch(spec)
+              if match is None:
+                  raise ValueError("Use OWNER/REPO#N.")
+              return f"{match.group(1)}/{match.group(2)}", int(match.group(3))
+
+
+          def emit(spec: str, reasons: list[str]) -> int:
+              """Print the JSON result and return the exit code."""
+              print(json.dumps({"ready": not reasons, "pr": spec, "reasons": reasons}, indent=2))
+              return 0 if not reasons else 1
+
+
+          def main(argv: Sequence[str] | None = None) -> int:
+              """Return 0 when the pull request is merge-ready."""
+              args = list(sys.argv[1:] if argv is None else argv)
+              if len(args) != 1:
+                  return emit("", ["Use OWNER/REPO#N."])
+              spec = args[0]
+              try:
+                  repo, number = parse_spec(spec)
+                  payload = gh_json([f"repos/{repo}/pulls/{number}"])
+                  head = payload.get("head") if isinstance(payload, dict) else None
+                  sha = head.get("sha") if isinstance(head, dict) else None
+                  if not isinstance(sha, str) or SHA.fullmatch(sha) is None:
+                      raise ValueError("The pull request head is not a commit SHA.")
+                  found = reasons_for(
+                      fetch_check_runs(repo, sha),
+                      fetch_statuses(repo, sha),
+                      fetch_threads(repo, number),
+                  )
+              except subprocess.TimeoutExpired:
+                  return emit(spec, ["GitHub did not answer within 60 seconds."])
+              except subprocess.CalledProcessError:
+                  return emit(spec, ["GitHub did not return the pull request data."])
+              except json.JSONDecodeError:
+                  return emit(spec, ["GitHub returned text that is not JSON."])
+              except (ValueError, TypeError) as error:
+                  return emit(spec, [str(error)])
+              return emit(spec, found)
+
+
+          if __name__ == "__main__":
+              sys.exit(main())
+          MERGE_READY_PY
+          python3 -I - << 'PY'
+          import importlib.util
+          import os
+          import sys
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"]) / "merge_ready.py"
+          spec = importlib.util.spec_from_file_location("merge_ready", path)
+          module = importlib.util.module_from_spec(spec)
+          sys.modules["merge_ready"] = module
+          loader = spec.loader
+          if loader is None:
+              sys.exit(1)
+          loader.exec_module(module)
+          reasons = module.blocking_threads(
+              module.fetch_threads(os.environ["REPO"], int(os.environ["PR"]))
+          )
+          if reasons:
+              for reason in reasons:
+                  print(f"::error::{reason}")
+              sys.exit(1)
+          PY
