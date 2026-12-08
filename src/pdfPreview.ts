@@ -137,11 +137,11 @@ export const PDF_VIEWER_BODY = `<body>
   <div id="pdf-root">
     <header id="pdf-toolbar" role="toolbar" aria-label="PDF controls">
       <div class="toolbar-group">
-        <button id="historyBack" class="icon-button" type="button" title="Back (Alt+Left)" aria-label="Back (Alt+Left)" disabled>
+        <button id="historyBack" class="icon-button" type="button" title="Back (Alt+Left, Cmd+[ on macOS)" aria-label="Back (Alt+Left, Cmd+[ on macOS)" disabled>
           <svg class="icon" width="16" height="16"><use href="#icon-history-back"/></svg>
           <span class="label">Back</span>
         </button>
-        <button id="historyForward" class="icon-button" type="button" title="Forward (Alt+Right)" aria-label="Forward (Alt+Right)" disabled>
+        <button id="historyForward" class="icon-button" type="button" title="Forward (Alt+Right, Cmd+] on macOS)" aria-label="Forward (Alt+Right, Cmd+] on macOS)" disabled>
           <svg class="icon" width="16" height="16"><use href="#icon-history-forward"/></svg>
           <span class="label">Forward</span>
         </button>
