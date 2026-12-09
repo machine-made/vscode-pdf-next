@@ -922,7 +922,12 @@ jobs:
                       return 0 if reviewed_before(repo, pr_num, base_ref) else 1
                   raise ValueError(f"Unknown mode: {mode}")
               except subprocess.CalledProcessError as error:
-                  if mode == "merge" and is_merge_tree_error(error):
+                  if mode == "agent-review":
+                      reason = (
+                          "Could not read the agent-review comments; the bot review rules decide. "
+                          "Re-run this job to retry."
+                      )
+                  elif mode == "merge" and is_merge_tree_error(error):
                       reason = (
                           f"git merge-tree failed (exit {error.returncode}). "
                           "Re-run this job, or comment '@coderabbitai full review' "
@@ -934,16 +939,19 @@ jobs:
                           "Re-run this job, or comment '@coderabbitai full review' "
                           "and '@cubic-dev-ai review' to review this head."
                       )
-                  level = "warning" if mode == "merge" else "error"
+                  level = "warning" if mode in ("merge", "agent-review") else "error"
                   print(f"::{level}::{reason}")
                   return 1
               except (OSError, ValueError, KeyError, TypeError, AttributeError):
                   reason = (
-                      "Could not verify merge ancestry, diffs, or parent reviews. "
+                      "Could not read the agent-review comments; the bot review rules decide. "
+                      "Re-run this job to retry."
+                      if mode == "agent-review"
+                      else "Could not verify merge ancestry, diffs, or parent reviews. "
                       "Re-run this job, or comment '@coderabbitai full review' "
                       "and '@cubic-dev-ai review' to review this head."
                   )
-                  level = "warning" if mode == "merge" else "error"
+                  level = "warning" if mode in ("merge", "agent-review") else "error"
                   print(f"::{level}::{reason}")
                   return 1
 
