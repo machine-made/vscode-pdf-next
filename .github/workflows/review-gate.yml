@@ -732,7 +732,7 @@ jobs:
 
 
           AGENT_REVIEW_RE = re.compile(r"agent-review: pass ([0-9a-f]{40}) (MAC-[0-9]+)")
-          AGENT_REVIEW_ASSOCIATIONS = frozenset({"OWNER", "MEMBER"})
+          AGENT_REVIEW_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 
 
           def pull_request_author(repo: str, pr: int) -> str:
@@ -778,7 +778,7 @@ jobs:
 
               The review is a PR comment whose whole text is
               `agent-review: pass <head sha> <card id>`. A person with owner or member
-              rights writes it, never the PR author, and the sha ties it to this head:
+              or collaborator rights writes it, never the PR author, and the sha ties it to this head:
               any later push needs a new comment.
               """
               if not SHA_RE.fullmatch(sha):
