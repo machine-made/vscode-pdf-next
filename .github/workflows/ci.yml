@@ -23,7 +23,8 @@ jobs:
       # One failing platform/version should not hide results from the others.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Use Intel capacity; macos-latest ARM64 jobs can expire before startup.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
         # 1.95.0 is the engines.vscode floor; stable catches drift against
         # the latest VS Code/Electron runtime.
         vscode-version: ['1.95.0', 'stable']
