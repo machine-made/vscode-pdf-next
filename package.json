@@ -297,6 +297,7 @@
     "test": "node ./out/src/test/runTest.js",
     "test:compat": "bun run compile && node ./tools/check_pdfjs_runtime_compat.mjs",
     "test:perf": "bun run compile && node ./tools/make_perf_pdf.mjs .work/perf/perf-40pages.pdf && node ./tools/perf_scroll_probe.mjs --assert",
+    "test:history": "bun run compile && node ./tools/make_perf_pdf.mjs .work/perf/perf-40pages.pdf && node ./tools/check_view_history.mjs",
     "lint": "eslint ./src",
     "format": "bun fmt src/",
     "format:check": "bun fmt --check src/",
