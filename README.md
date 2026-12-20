@@ -118,8 +118,7 @@ code --install-extension RicardoFrantz.pdf-preview-next
 
 VSCodium, Cursor, Windsurf and other editors that use the
 [Open VSX Registry](https://open-vsx.org/extension/RicardoFrantz/pdf-preview-next)
-find it there under the same name and the same id. Each release goes to both
-registries.
+find it there under the same name and the same id.
 
 Then just open any `.pdf` file. To make this the default PDF viewer:
 
