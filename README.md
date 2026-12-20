@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/machine-made/vscode-pdf-next/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/machine-made/vscode-pdf-next/actions/workflows/ci.yml)
 [![Marketplace](https://vsmarketplacebadges.dev/version/RicardoFrantz.pdf-preview-next.svg)](https://marketplace.visualstudio.com/items?itemName=RicardoFrantz.pdf-preview-next)
+[![Open VSX](https://img.shields.io/open-vsx/v/RicardoFrantz/pdf-preview-next?label=Open%20VSX)](https://open-vsx.org/extension/RicardoFrantz/pdf-preview-next)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![GitHub](https://img.shields.io/badge/github-vscode--pdf--next-blue)](https://github.com/machine-made/vscode-pdf-next)
 
@@ -114,6 +115,10 @@ command line:
 ```bash
 code --install-extension RicardoFrantz.pdf-preview-next
 ```
+
+VSCodium, Cursor, Windsurf and other editors that use the
+[Open VSX Registry](https://open-vsx.org/extension/RicardoFrantz/pdf-preview-next)
+find it there under the same name and the same id.
 
 Then just open any `.pdf` file. To make this the default PDF viewer:
 
@@ -235,8 +240,8 @@ publishing gated behind a protected environment. Details in
 | Install id | `RicardoFrantz.pdf-preview-next` | `RicardoFrantz.diff-next` |
 | Command prefix | `vscode-pdf Next: …` | `vscode-diff Next: …` |
 
-Both are made by machine-made; the Marketplace publisher id for both is
-**RicardoFrantz**. Both repos share the same conventions:
+Both are made by machine-made; the publisher id for both, on the Marketplace
+and on Open VSX, is **RicardoFrantz**. Both repos share the same conventions:
 `main` branch, `vX.Y.Z` tags, tag-driven release workflow with attached VSIX,
 eslint 9 flat config, and a documented security model.
 
