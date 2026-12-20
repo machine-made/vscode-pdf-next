@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The extension is on the [Open VSX Registry](https://open-vsx.org/extension/RicardoFrantz/pdf-preview-next) under the same id, `RicardoFrantz.pdf-preview-next`, for VSCodium and other editors that install from there (#23). The README has an Open VSX badge and install note
+
 ## 2.7.0
 
 - Added **vscode-pdf Next: Toggle Outline**, a command you can bind to a key to show and hide the outline (#11)
