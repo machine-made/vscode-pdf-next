@@ -1,3 +1,7 @@
+[tasks.prepare]
+description = "Install locked dependencies"
+run = "bun install --frozen-lockfile"
+
 [tasks.check]
 description = "Run check: bun fmt, bun check, eslint"
 run = [
