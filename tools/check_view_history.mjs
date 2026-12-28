@@ -10,6 +10,8 @@ const SOURCE_LEFT_PX = 37;
 const TARGET_INDEX = 11;
 const TARGET_PAGE = TARGET_INDEX + 1;
 const TOLERANCE_PX = 2;
+const THIRD_INDEX = 23;
+const THIRD_PAGE = THIRD_INDEX + 1;
 const inject = process.env.HISTORY_INJECT ?? '';
 assert(
   inject === '' || inject === 'drop',
@@ -174,28 +176,72 @@ async function runChecks(drop) {
       forwardBefore.clicked && atPosition(forwardBefore.measured, target),
       `page=${forwardBefore.measured.page} offsetError=${offsetError(forwardBefore.measured, target)}px`,
     );
-    // Re-arm a Forward entry (Back to the source position), then reload while
-    // it is still pending: the entry pre-dates the reload, so a working
-    // Forward afterwards proves reload did not clear Forward history.
-    await go('#historyBack', 'backDisabled');
+    // Seed a third position so that, before the reload, both history stacks
+    // hold entries that pre-date the reload: Back holds page 6 and Forward
+    // holds the third page.
+    await page.evaluate(async (index) => {
+      await globalThis.historyProbeApp.linkService.goToDestination([
+        index,
+        { name: 'XYZ' },
+        0,
+        300,
+        null,
+      ]);
+    }, THIRD_INDEX);
+    const third = await waitStable();
+    assert.equal(third.page, THIRD_PAGE, 'Third jump must reach page 24');
+    const backToTarget = await go('#historyBack', 'backDisabled');
+    assert.equal(
+      backToTarget.measured.page,
+      TARGET_PAGE,
+      'Seed back must return to page 12',
+    );
+    const armed = await state();
+    record(
+      'both-stacks-pending',
+      armed.page === TARGET_PAGE && !armed.backDisabled && !armed.forwardDisabled,
+      `page=${armed.page} backDisabled=${armed.backDisabled} forwardDisabled=${armed.forwardDisabled}`,
+    );
+    // Reload while both stacks hold entries that pre-date the reload.
     const readyCount = events.filter(
       (event) => event.type === 'viewer-ready',
     ).length;
     await viewer.hostSend({ type: 'reload' });
     await waitReady(readyCount + 1);
     await waitStable();
-    // Forward restores the saved target without an intervening Back.
+    // Forward restores the third page from its pre-reload entry without an
+    // intervening Back: a reload that clears only Forward history fails here.
     const forwardAfter = await go('#historyForward', 'forwardDisabled');
     record(
       'forward-after-reload',
-      forwardAfter.clicked && atPosition(forwardAfter.measured, target),
-      `page=${forwardAfter.measured.page} offsetError=${offsetError(forwardAfter.measured, target)}px`,
+      forwardAfter.clicked && atPosition(forwardAfter.measured, third),
+      `page=${forwardAfter.measured.page} offsetError=${offsetError(forwardAfter.measured, third)}px`,
+    );
+    // Exhaust the Forward entry the previous check pushed onto Back, then
+    // Back restores page 6 from its pre-reload entry: a reload that clears
+    // only Back history fails here.
+    const backToTargetAfter = await go('#historyBack', 'backDisabled');
+    record(
+      'back-to-target-after-reload',
+      backToTargetAfter.clicked && atPosition(backToTargetAfter.measured, target),
+      `page=${backToTargetAfter.measured.page} offsetError=${offsetError(backToTargetAfter.measured, target)}px`,
     );
     const backAfter = await go('#historyBack', 'backDisabled');
     record(
       'back-after-reload',
       backAfter.clicked && atPosition(backAfter.measured, source),
       `page=${backAfter.measured.page} offsetError=${offsetError(backAfter.measured, source)}px`,
+    );
+    // Re-arm both stacks before the document switch: Forward to page 12
+    // leaves Back holding page 6 and Forward holding the third page, so the
+    // disabled-button check below is not vacuous.
+    const rearmed = await go('#historyForward', 'forwardDisabled');
+    record(
+      'both-stacks-pending-before-switch',
+      rearmed.measured.page === TARGET_PAGE &&
+        !rearmed.measured.backDisabled &&
+        !rearmed.measured.forwardDisabled,
+      `page=${rearmed.measured.page} backDisabled=${rearmed.measured.backDisabled} forwardDisabled=${rearmed.measured.forwardDisabled}`,
     );
     // A new document arrives with a new config path in a new webview.
     // Changing the path the loaded config carries and reloading is the
