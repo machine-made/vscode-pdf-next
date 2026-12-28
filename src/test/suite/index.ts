@@ -12,6 +12,7 @@ import {
   resolvePdfLinkTarget,
   webviewLocalResourceRoots,
 } from '../../pdfPreview';
+import { PdfCustomProvider } from '../../pdfProvider';
 import { parsePrintCommand } from '../../print';
 import { assertPdfNextLauncher, writeStubPdfNext } from './pdfNext';
 import {
@@ -672,6 +673,30 @@ async function waitForViewerEvent(
   return event;
 }
 
+async function assertViewerEventsSurviveAnotherPreview(): Promise<void> {
+  const provider = new PdfCustomProvider(
+    vscode.Uri.file('/'),
+    {} as vscode.Memento,
+  );
+  const firstResource = 'file:///first.pdf';
+  const secondResource = 'file:///second.pdf';
+  const openedAt = performance.now();
+  // openWith may resolve after the first preview reports its result. A second
+  // preview can report another event before the caller starts waiting.
+  provider['recordViewerEvent']({
+    type: 'viewer-error',
+    resource: firstResource,
+    message: 'first result',
+  });
+  provider['recordViewerEvent']({
+    type: 'viewer-error',
+    resource: secondResource,
+    message: 'second result',
+  });
+  const event = await provider.waitForViewerEvent(firstResource, 100, openedAt);
+  assert.strictEqual(event.resource, firstResource);
+}
+
 async function assertScannedImagesAreDrawn(
   extension: vscode.Extension<unknown>,
 ): Promise<void> {
@@ -791,6 +816,7 @@ export async function run(): Promise<void> {
 
 async function runSuite(): Promise<void> {
   assertWebviewContract();
+  await assertViewerEventsSurviveAnotherPreview();
   assertLinkAndPrintHelpers();
   assertWebviewHtmlHooks();
   assertDisposeAllKeepsDraining();

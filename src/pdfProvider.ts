@@ -10,7 +10,10 @@ export class PdfCustomProvider implements vscode.CustomReadonlyEditorProvider {
 
   private activePreview: PdfPreview | undefined;
   private activePanel: vscode.WebviewPanel | undefined;
-  private lastViewerEvent: RecordedViewerEvent | undefined;
+  private readonly lastViewerEventByResource = new Map<
+    string,
+    RecordedViewerEvent
+  >();
   private readonly viewerEventEmitter =
     new vscode.EventEmitter<RecordedViewerEvent>();
   private readonly log: vscode.OutputChannel;
@@ -108,11 +111,9 @@ export class PdfCustomProvider implements vscode.CustomReadonlyEditorProvider {
     timeoutMs = 15000,
     afterReceivedAt = 0,
   ): Promise<RecordedViewerEvent> {
-    if (
-      this.lastViewerEvent?.resource === resource &&
-      this.lastViewerEvent.receivedAt > afterReceivedAt
-    ) {
-      return Promise.resolve(this.lastViewerEvent);
+    const lastEvent = this.lastViewerEventByResource.get(resource);
+    if (lastEvent && lastEvent.receivedAt > afterReceivedAt) {
+      return Promise.resolve(lastEvent);
     }
 
     return new Promise((resolve, reject) => {
@@ -168,7 +169,7 @@ export class PdfCustomProvider implements vscode.CustomReadonlyEditorProvider {
     // example when WSL2 resynchronises time, and a test that waits for an
     // event after a given time then ignores the event it waits for.
     const recorded = { ...event, receivedAt: performance.now() };
-    this.lastViewerEvent = recorded;
+    this.lastViewerEventByResource.set(event.resource, recorded);
     if (event.type === 'viewer-error') {
       this.log.appendLine(`[error] ${event.resource}: ${event.message}`);
     } else {
