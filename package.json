@@ -321,7 +321,9 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "tmp": "0.2.6"
+    "domutils": "4.1.0",
+    "parse5": "8.1.1",
+    "tmp": "0.2.7"
   },
   "extensionKind": [
     "ui"
