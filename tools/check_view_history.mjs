@@ -174,32 +174,43 @@ async function runChecks(drop) {
       forwardBefore.clicked && atPosition(forwardBefore.measured, target),
       `page=${forwardBefore.measured.page} offsetError=${offsetError(forwardBefore.measured, target)}px`,
     );
+    // Re-arm a Forward entry (Back to the source position), then reload while
+    // it is still pending: the entry pre-dates the reload, so a working
+    // Forward afterwards proves reload did not clear Forward history.
+    await go('#historyBack', 'backDisabled');
     const readyCount = events.filter(
       (event) => event.type === 'viewer-ready',
     ).length;
     await viewer.hostSend({ type: 'reload' });
     await waitReady(readyCount + 1);
     await waitStable();
-    const backAfter = await go('#historyBack', 'backDisabled');
-    record(
-      'back-after-reload',
-      backAfter.clicked && atPosition(backAfter.measured, source),
-      `page=${backAfter.measured.page} offsetError=${offsetError(backAfter.measured, source)}px`,
-    );
+    // Forward restores the saved target without an intervening Back.
     const forwardAfter = await go('#historyForward', 'forwardDisabled');
     record(
       'forward-after-reload',
       forwardAfter.clicked && atPosition(forwardAfter.measured, target),
       `page=${forwardAfter.measured.page} offsetError=${offsetError(forwardAfter.measured, target)}px`,
     );
+    const backAfter = await go('#historyBack', 'backDisabled');
+    record(
+      'back-after-reload',
+      backAfter.clicked && atPosition(backAfter.measured, source),
+      `page=${backAfter.measured.page} offsetError=${offsetError(backAfter.measured, source)}px`,
+    );
     // A new document arrives with a new config path in a new webview.
     // Changing the path the loaded config carries and reloading is the
     // in-page form of that, and exercises the clear in loadDocument.
+    // loadDocument can resolve after a failed read while keeping the
+    // previous document, so require a fresh viewer-ready as proof of load.
+    const readyBefore = events.filter(
+      (event) => event.type === 'viewer-ready',
+    ).length;
     await page.evaluate(async () => {
       const app = globalThis.historyProbeApp;
       app.config.path += '?different-document=1';
       await app.loadDocument({ restoreView: true });
     });
+    await waitReady(readyBefore + 1);
     const other = await waitStable();
     record(
       'another-document',
