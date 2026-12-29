@@ -312,7 +312,7 @@
     "@typescript-eslint/eslint-plugin": "^8.72.1",
     "@typescript-eslint/parser": "^8.72.1",
     "@vscode/test-electron": "3.1.0",
-    "@vscode/vsce": "3.9.2",
+    "@vscode/vsce": "4.1.0",
     "esbuild": "0.28.2",
     "eslint": "^9.39.5",
     "globals": "^15.15.0",
@@ -321,8 +321,6 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "domutils": "4.1.0",
-    "parse5": "8.1.1",
     "tmp": "0.2.7"
   },
   "extensionKind": [
