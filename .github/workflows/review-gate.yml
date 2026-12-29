@@ -16,16 +16,52 @@ concurrency:
   group: review-gate-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
-  review-gate:
-    # Bot-authored dependency PRs and draft PRs: the job is skipped, which passes a required check.
+  # Refuse review while mise run check is red.
+  review-gate-check:
     if: >-
       github.event.pull_request.user.login != 'dependabot[bot]' &&
       github.event.pull_request.user.login != 'renovate[bot]' &&
       github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout head for pre-review check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install mise
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install: true
+      - name: Run mise run check before review
+        run: |
+          set -euo pipefail
+          if [ ! -f mise.toml ]; then
+            echo "::error::missing mise.toml; refusing review"
+            exit 1
+          fi
+          mise run check
+  review-gate:
+    # Bot-authored dependency PRs and draft PRs: the job is skipped, which passes a required check.
+    needs: review-gate-check
+    if: >-
+      always() && (
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.user.login != 'renovate[bot]' &&
+      github.event.pull_request.draft == false
+      )
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Require a green check job
+        if: ${{ cancelled() || needs.review-gate-check.result != 'success' }}
+        run: |
+          echo "::error::mise run check did not pass; refusing review"
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: merge_checkout
         continue-on-error: true
         timeout-minutes: 2
@@ -50,8 +86,8 @@ jobs:
           # CodeRabbit publishes other checks under the same app, for example CodeRabbit Security.
           latest() {
             local out
-            out=$(gh api "repos/$REPO/commits/$SHA/check-runs?app_id=$1${2:+&check_name=$2}&filter=latest&per_page=100" \
-              --jq '[.check_runs[] | {id, head_sha, name, app: {id: .app.id}, status, conclusion, started_at, details_url, title: .output.title, output: {title: .output.title}}] | max_by(.id)') || out=null
+            out=$(gh api "repos/$REPO/commits/$SHA/check-runs?app_id=$1${2:+&check_name=$2}&filter=all&per_page=100" \
+              --jq '[.check_runs[] | select((.details_url // "") | (test("/pull/"; "i") | not) or test("/pull/" + env.PR + "([/?#]|$)"; "i")) | {id, head_sha, name, app: {id: .app.id}, status, conclusion, started_at, details_url, title: .output.title, output: {title: .output.title}}] | max_by(.id)') || out=null
             echo "$out"
           }
           # True when CodeRabbit finished a review on any commit of this PR
@@ -72,35 +108,100 @@ jobs:
           cu_title=$(jq -r 'if .status=="completed" then .title else "missing" end' <<<"$cu")
           cu_concl=$(jq -r '.conclusion // "none"' <<<"$cu")
           # Accept an unchanged merge only with two real reviews on its parent.
+          base_still_same() {
+            local rc=$? now
+            [ "$rc" = 0 ] || return 0
+            now=$(gh api "repos/$REPO/pulls/$PR" --jq .base.ref) || now=
+            if [ "$now" != "$BASE_REF" ]; then
+              echo "::error::The PR base is '$now', not '$BASE_REF'. Re-run this job."
+              exit 1
+            fi
+          }
+          trap base_still_same EXIT
           verify_gate() {
             python3 -I - "$@" <<'MERGE_REVIEW_PY'
-          """Verify PR bot reviews against the current PR base and pure-merge rules."""
+          """Verify PR bot reviews and numerics Sources."""
 
           import json
           import os
           import re
           import subprocess
           import sys
-          from collections.abc import Callable, Sequence
+          from collections.abc import Callable, Collection, Sequence
           from datetime import UTC, datetime
+          from pathlib import Path
           from typing import TypedDict, cast
           from urllib.parse import urlsplit
 
           CODERABBIT_APP_ID = 347564
           CUBIC_APP_ID = 1082092
-          REVIEW_GUIDANCE = (
-              "Comment '@coderabbitai full review' and '@cubic-dev-ai review' "
-              "to review this head, then re-run this job."
+          # A request to a bot with no quota only posts a limit notice.
+          ASK_BOTS = (
+              "comment '@coderabbitai full review' once to review this head, and "
+              "'@cubic-dev-ai review' only when cubic's check does not say 'limit reached'"
           )
+          REVIEW_GUIDANCE = f"C{ASK_BOTS[1:]}, then re-run this job."
           TIMESTAMP_RE = re.compile(
               r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$"
           )
           REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+          _CASE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
           SHA_RE = re.compile(r"^[0-9a-f]{40}$")
           ALLOWED_HOSTS: dict[int, str] = {
               CODERABBIT_APP_ID: "coderabbit.ai",
               CUBIC_APP_ID: "cubic.dev",
           }
+          _DOC_DIRS = frozenset({"docs", "assets"})
+          _DOC_SUFFIXES = frozenset({".md", ".markdown", ".rst"})
+          _DOC_ASSET_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"})
+          _DOC_NAMES = frozenset(
+              {
+                  "LICENSE",
+                  "LICENSE.txt",
+                  "NOTICE",
+                  "NOTICE.txt",
+                  "THIRD-PARTY-NOTICES",
+                  "THIRD-PARTY-NOTICES.txt",
+                  "CITATION.cff",
+                  "AUTHORS",
+                  "AUTHORS.txt",
+                  "COPYING",
+                  "COPYING.txt",
+                  "README",
+                  "README.txt",
+                  "CHANGELOG",
+                  "CHANGELOG.txt",
+              }
+          )
+          _FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
+          _BLOCKQUOTE_RE = re.compile(r"^[ \t]{0,3}>")
+          _HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.*)$")
+          _SOURCES_HEAD_RE = re.compile(r"^(#{2,3})[ \t]+Sources[ \t]*$")
+          _HR_RE = re.compile(r"^[ \t]{0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
+          _TABLE_SEP_RE = re.compile(
+              r"^\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*$"
+          )
+          _LIST_ITEM_RE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]+(.*)|[ \t]*)$")
+          _DOI_RE = re.compile(
+              r"(?<![A-Za-z0-9])10\.\d{4,}(?:\.\d+)*/"
+              r"(?:[A-Za-z0-9_(][^\s\"'`]*[A-Za-z0-9]|[A-Za-z0-9])"
+          )
+          _URL_CANDIDATE_RE = re.compile(r"https?://[^\s<>\"'`\]}>]+", re.IGNORECASE)
+          _HOST_LABEL_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
+          _TLD_RE = re.compile(r"[a-z]{2,}")
+          _SOURCES_MISSING = (
+              "Numerics pull request has no Sources section. "
+              "Add a '## Sources' section where every entry includes a DOI or an https:// URL."
+          )
+          _SOURCES_DUPLICATE = (
+              "Pull request has multiple Sources sections. "
+              "Keep one '## Sources' section where every entry includes a DOI or an https:// URL."
+          )
+          _SOURCES_EMPTY = (
+              "Sources section has no entries. "
+              "Add each published source or reference code with a DOI or an https:// URL "
+              "under '## Sources'."
+          )
 
 
           class CheckRun(TypedDict, total=False):
@@ -269,9 +370,25 @@ jobs:
               if not candidates or any(check_run_id(c) is None for c in candidates):
                   return False, None, "no matching check run"
               # GitHub check-run IDs increase with creation; API pagination order is not used.
-              newest = max(candidates, key=lambda c: check_run_id(c) or 0)
-              ok, why = validate_check_run(
-                  newest,
+              # A later failed or pending rerun must not hide an earlier successful review.
+              ordered = sorted(candidates, key=lambda c: check_run_id(c) or 0, reverse=True)
+              for check in ordered:
+                  ok, why = validate_check_run(
+                      check,
+                      sha,
+                      app,
+                      name,
+                      title,
+                      repo=repo,
+                      pr=pr,
+                      pr_info=pr_info,
+                      require_success=True,
+                      require_pr_url=True,
+                  )
+                  if ok:
+                      return True, check, why
+              _, newest_why = validate_check_run(
+                  ordered[0],
                   sha,
                   app,
                   name,
@@ -282,7 +399,7 @@ jobs:
                   require_success=True,
                   require_pr_url=True,
               )
-              return ok, (newest if ok else None), why
+              return False, None, newest_why
 
 
           def reviewed(
@@ -296,10 +413,9 @@ jobs:
               pr: int,
               pr_info: PullRequestInfo,
           ) -> bool:
-              ok, _, _ = winning_review(
+              return winning_review(
                   checks, sha, app, name, title, repo=repo, pr=pr, pr_info=pr_info
-              )
-              return ok
+              )[0]
 
 
           def check_runs(
@@ -366,9 +482,15 @@ jobs:
                   pullRequest(number: $pr) {
                     createdAt
                     baseRefName
-                    timelineItems(itemTypes: [BASE_REF_CHANGED_EVENT], last: 100) {
+                    timelineItems(
+                      itemTypes: [BASE_REF_CHANGED_EVENT, AUTOMATIC_BASE_CHANGE_SUCCEEDED_EVENT]
+                      last: 100
+                    ) {
                       nodes {
                         ... on BaseRefChangedEvent {
+                          createdAt
+                        }
+                        ... on AutomaticBaseChangeSucceededEvent {
                           createdAt
                         }
                       }
@@ -423,7 +545,7 @@ jobs:
                   ts_raw = cast(dict[str, object], node).get("createdAt")
                   ts = parse_timestamp(ts_raw)
                   if not isinstance(ts_raw, str) or ts is None:
-                      raise ValueError("Invalid BaseRefChangedEvent timestamp")
+                      raise ValueError("Invalid base change timestamp")
                   if latest_change is None or ts > latest_change[0]:
                       latest_change = (ts, ts_raw)
               return {
@@ -530,8 +652,7 @@ jobs:
                       False,
                       (
                           "Second parent is not the current tip of main. "
-                          "Update the branch from main, or comment '@coderabbitai full review' "
-                          "and '@cubic-dev-ai review' to review this head."
+                          f"Update the branch from main, or {ASK_BOTS}."
                       ),
                   )
               # The bots saw the diff from the common ancestor at review time.
@@ -690,7 +811,7 @@ jobs:
                       False,
                       (
                           f"CodeRabbit review is not valid for this PR base ({cr_why}). "
-                          "Comment '@coderabbitai full review', then re-run this job once that review has finished."
+                          "Comment '@coderabbitai full review' once, when CodeRabbit has quota, then re-run this job after that review."
                       ),
                   )
               return True, ""
@@ -731,8 +852,10 @@ jobs:
               return False
 
 
-          AGENT_REVIEW_RE = re.compile(r"agent-review: pass ([0-9a-f]{40}) (MAC-[0-9]+)")
-          AGENT_REVIEW_ASSOCIATIONS = frozenset({"OWNER", "MEMBER"})
+          AGENT_REVIEW_RE = re.compile(
+              r"agent-review: pass ([0-9a-f]{40}) ([A-Z][A-Z0-9]*-[0-9]+)"
+          )
+          AGENT_REVIEW_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 
 
           def pull_request_author(repo: str, pr: int) -> str:
@@ -773,17 +896,27 @@ jobs:
               read_comments: Callable[
                   [str, int], list[dict[str, object]]
               ] = pull_request_comments,
+              read_pr: Callable[[str, int], PullRequestInfo] = pull_request_info,
           ) -> tuple[bool, str]:
               """Accept a head that an independent agent review covers.
 
               The review is a PR comment whose whole text is
-              `agent-review: pass <head sha> <card id>`. A person with owner or member
-              rights writes it, never the PR author, and the sha ties it to this head:
-              any later push needs a new comment.
+              `agent-review: pass <head sha> <review id>`. A person with owner or member
+              or collaborator rights writes it, never the PR author, and the sha ties it to this head:
+              any later push needs a new comment. An edited comment does not count,
+              because a person with write access can edit the text of another person.
+              A comment from before the last base change does not count, because the
+              base change altered the diff.
               """
               if not SHA_RE.fullmatch(sha):
                   return False, "Expected a full commit SHA."
               author = read_author(repo, pr)
+              changed_raw = read_pr(repo, pr)["last_base_change_at"]
+              changed = None
+              if changed_raw is not None:
+                  changed = parse_timestamp(changed_raw)
+                  if changed is None:
+                      raise ValueError("Invalid base change timestamp")
               for comment in read_comments(repo, pr):
                   user = comment.get("user")
                   if not isinstance(user, dict):
@@ -792,6 +925,12 @@ jobs:
                   match = (
                       AGENT_REVIEW_RE.fullmatch(body.strip()) if isinstance(body, str) else None
                   )
+                  created_raw = comment.get("created_at")
+                  created = parse_timestamp(created_raw)
+                  if created is None or comment.get("updated_at") != created_raw:
+                      continue
+                  if changed is not None and created <= changed:
+                      continue
                   if (
                       match is not None
                       and match.group(1) == sha
@@ -800,7 +939,7 @@ jobs:
                       and comment.get("author_association") in AGENT_REVIEW_ASSOCIATIONS
                   ):
                       return True, (
-                          f"An independent agent review on card {match.group(2)} covers "
+                          f"An independent agent review {match.group(2)} covers "
                           f"head {sha} ({user.get('login')})."
                       )
               return False, "No agent-review comment covers this head."
@@ -848,6 +987,463 @@ jobs:
               return "merge-tree" in str(cmd)
 
 
+          def normalize_path(path: str) -> str:
+              """Return a slash path with no leading ./ prefix."""
+              normal = path.replace("\\", "/").strip()
+              if normal.startswith("./"):
+                  normal = normal[2:]
+              return normal
+
+
+          def default_repos_json() -> Path | None:
+              """Return data/repos.json when running from a file inside its checkout."""
+              module_file = globals().get("__file__")
+              if not isinstance(module_file, str):
+                  return None
+              path = Path(module_file).resolve()
+              if not path.is_file() or len(path.parents) < 3:
+                  return None
+              candidate = path.parents[2] / "data" / "repos.json"
+              return candidate if candidate.is_file() else None
+
+
+          def numerical_repos(repos_path: Path | None = None) -> frozenset[str]:
+              """Return lowercase owner/repo names marked numerical in data/repos.json."""
+              if repos_path is None:
+                  env_path = os.environ.get("REPOS_JSON", "").strip()
+                  if env_path:
+                      repos_path = Path(env_path)
+                  else:
+                      repos_path = default_repos_json()
+                      if repos_path is None:
+                          return frozenset()
+              data = load_json(repos_path.read_text(encoding="utf-8"))
+              if not isinstance(data, dict):
+                  raise ValueError("Invalid repos.json: root must be an object.")
+              raw_repos = cast(dict[str, object], data).get("repos")
+              if not isinstance(raw_repos, list):
+                  raise ValueError("Invalid repos.json: missing repos list.")
+              marked: set[str] = set()
+              for item in cast(list[object], raw_repos):
+                  if not isinstance(item, dict):
+                      raise ValueError("Invalid repos.json: repo entry must be an object.")
+                  entry = cast(dict[str, object], item)
+                  if entry.get("numerical") is not True:
+                      continue
+                  now = entry.get("now")
+                  name = entry.get("name")
+                  if isinstance(now, str) and now and isinstance(name, str) and name:
+                      marked.add(f"{now}/{name}".lower())
+              return frozenset(marked)
+
+
+          def kernel_path(path: str) -> bool:
+              """Return true when path is the exact solution of a verification case."""
+              parts = normalize_path(path).split("/")
+              return (
+                  len(parts) == 3
+                  and parts[0] == "cases"
+                  and parts[2] == "exact.py"
+                  and _CASE_ID.fullmatch(parts[1]) is not None
+              )
+
+
+          def doc_path(path: str) -> bool:
+              """Return true when path is documentation prose, metadata, or a docs image asset."""
+              parts = normalize_path(path).split("/")
+              if not parts or any(part in {"", ".", ".."} for part in parts):
+                  return False
+              name = parts[-1]
+              if name in _DOC_NAMES:
+                  return True
+              suffix = Path(name).suffix.lower()
+              if suffix in _DOC_SUFFIXES:
+                  return True
+              return parts[0] in _DOC_DIRS and suffix in _DOC_ASSET_SUFFIXES
+
+
+          def is_numerics_pr(
+              repo: str,
+              paths: Sequence[str],
+              *,
+              numerical: Collection[str] | None = None,
+              repos_path: Path | None = None,
+          ) -> bool:
+              """Return true when a PR touches a kernel path or non-doc files in a numerical repo."""
+              normalized = [normalize_path(path) for path in paths if path.strip()]
+              if not normalized:
+                  return False
+              if any(kernel_path(path) for path in normalized):
+                  return True
+              marked = (
+                  numerical_repos(repos_path)
+                  if numerical is None
+                  else frozenset(item.strip().lower() for item in numerical if item.strip())
+              )
+              if repo.strip().lower() in marked:
+                  return not all(doc_path(path) for path in normalized)
+              return False
+
+
+          def _starts_fence(line: str) -> tuple[str, int] | None:
+              """Return (fence_char, fence_len) when line opens a Markdown code fence."""
+              fence = _FENCE_RE.match(line)
+              if fence is None:
+                  return None
+              marker = fence.group(1)
+              if marker[0] == "~" or "`" not in line[fence.end() :]:
+                  return marker[0], len(marker)
+              return None
+
+
+          def _closes_fence(line: str, fence_char: str, fence_len: int) -> bool:
+              """Return true when line closes an open Markdown code fence."""
+              stripped = line.lstrip(" \t")
+              indent = len(line) - len(stripped)
+              return (
+                  indent <= 3
+                  and stripped.startswith(fence_char * fence_len)
+                  and not stripped.lstrip(fence_char).strip(" \t")
+              )
+
+
+          def _find_closing_backticks(line: str, pos: int, tick_len: int) -> int:
+              """Return index of matching closing backtick run of exact tick_len, or -1."""
+              length = len(line)
+              while pos < length:
+                  if line[pos] == "`":
+                      end = pos
+                      while end < length and line[end] == "`":
+                          end += 1
+                      if end - pos == tick_len:
+                          return pos
+                      pos = end
+                  else:
+                      pos += 1
+              return -1
+
+
+          def _strip_comments_outside_fences(text: str) -> str:
+              """Remove HTML comments (closed or unclosed) outside Markdown code blocks."""
+              out: list[str] = []
+              fence_char = ""
+              fence_len = 0
+              in_comment = False
+              for line in text.split("\n"):
+                  if fence_char:
+                      out.append(line)
+                      if _closes_fence(line, fence_char, fence_len):
+                          fence_char = ""
+                          fence_len = 0
+                      continue
+                  if not in_comment:
+                      opened = _starts_fence(line)
+                      if opened is not None:
+                          fence_char, fence_len = opened
+                          out.append(line)
+                          continue
+                  was_in_comment = in_comment
+                  parts: list[str] = []
+                  pos = 0
+                  length = len(line)
+                  while pos < length:
+                      if in_comment:
+                          end = line.find("-->", pos)
+                          if end == -1:
+                              pos = length
+                          else:
+                              in_comment = False
+                              pos = end + 3
+                      else:
+                          comment_start = line.find("<!--", pos)
+                          tick_start = line.find("`", pos)
+                          if tick_start != -1 and (
+                              comment_start == -1 or tick_start < comment_start
+                          ):
+                              tick_end = tick_start
+                              while tick_end < length and line[tick_end] == "`":
+                                  tick_end += 1
+                              tick_len = tick_end - tick_start
+                              close = _find_closing_backticks(line, tick_end, tick_len)
+                              if close != -1:
+                                  parts.append(line[pos : close + tick_len])
+                                  pos = close + tick_len
+                              else:
+                                  parts.append(line[pos:tick_end])
+                                  pos = tick_end
+                          elif comment_start == -1:
+                              parts.append(line[pos:])
+                              pos = length
+                          else:
+                              parts.append(line[pos:comment_start])
+                              in_comment = True
+                              pos = comment_start + 4
+                  chunk = "".join(parts)
+                  if was_in_comment and out:
+                      out[-1] += chunk
+                  else:
+                      out.append(chunk)
+              return "\n".join(out)
+
+
+          def sources_sections(text: str) -> list[str]:
+              """Return all Sources section bodies outside fenced code blocks."""
+              normalized = _strip_comments_outside_fences(
+                  text.replace("\r\n", "\n").replace("\r", "\n")
+              )
+              sections: list[str] = []
+              collecting = False
+              section_level = 0
+              current: list[str] = []
+              fence_char = ""
+              fence_len = 0
+              for line in normalized.split("\n"):
+                  if fence_char:
+                      if _closes_fence(line, fence_char, fence_len):
+                          fence_char = ""
+                          fence_len = 0
+                      if collecting:
+                          current.append(line)
+                      continue
+                  opened = _starts_fence(line)
+                  if opened is not None:
+                      fence_char, fence_len = opened
+                      if collecting:
+                          current.append(line)
+                      continue
+                  sources_head = _SOURCES_HEAD_RE.match(line)
+                  if sources_head is not None:
+                      if collecting:
+                          sections.append("\n".join(current))
+                          current = []
+                      collecting = True
+                      section_level = len(sources_head.group(1))
+                      continue
+                  if collecting:
+                      heading = _HEADING_RE.match(line)
+                      if heading is not None and len(heading.group(1)) <= section_level:
+                          sections.append("\n".join(current))
+                          current = []
+                          collecting = False
+                          continue
+                      current.append(line)
+              if collecting:
+                  sections.append("\n".join(current))
+              return sections
+
+
+          def sources_entries(section: str) -> list[str]:
+              """Extract individual source entries from a Sources section body."""
+              cleaned = _strip_comments_outside_fences(
+                  section.replace("\r\n", "\n").replace("\r", "\n")
+              )
+              lines = cleaned.split("\n")
+              entries: list[str] = []
+              in_list_item = False
+              in_list_paragraph = False
+              index = 0
+              while index < len(lines):
+                  line = lines[index]
+                  stripped = line.strip()
+                  if not stripped or _HR_RE.fullmatch(line) is not None:
+                      in_list_item = False
+                      in_list_paragraph = False
+                      index += 1
+                      continue
+                  if _HEADING_RE.match(line) is not None:
+                      in_list_item = False
+                      in_list_paragraph = False
+                      index += 1
+                      continue
+                  if (
+                      "|" in stripped
+                      and index + 1 < len(lines)
+                      and _TABLE_SEP_RE.fullmatch(lines[index + 1].strip()) is not None
+                  ):
+                      in_list_item = False
+                      in_list_paragraph = False
+                      index += 2
+                      continue
+                  if _TABLE_SEP_RE.fullmatch(stripped) is not None:
+                      in_list_item = False
+                      in_list_paragraph = False
+                      index += 1
+                      continue
+                  if stripped.startswith("|") and stripped.endswith("|"):
+                      entries.append(stripped)
+                      in_list_item = False
+                      in_list_paragraph = False
+                      index += 1
+                      continue
+                  item = _LIST_ITEM_RE.match(line)
+                  if item is not None:
+                      body = (item.group(1) or "").strip()
+                      entries.append(body if body else stripped)
+                      in_list_item = True
+                      in_list_paragraph = bool(body)
+                      index += 1
+                      continue
+                  if in_list_item and (
+                      line[0] in {" ", "\t"}
+                      or (
+                          in_list_paragraph
+                          and _BLOCKQUOTE_RE.match(line) is None
+                          and _starts_fence(line) is None
+                      )
+                  ):
+                      entries[-1] = f"{entries[-1]} {stripped}"
+                      in_list_paragraph = True
+                      index += 1
+                      continue
+                  entries.append(stripped)
+                  in_list_item = False
+                  in_list_paragraph = False
+                  index += 1
+              return entries
+
+
+          def _valid_http_url(candidate: str) -> bool:
+              """Return true when candidate is an HTTP(S) URL with a multi-label hostname."""
+              cleaned = candidate.rstrip(".,;:!?")
+              while cleaned.endswith(")") and cleaned.count(")") > cleaned.count("("):
+                  cleaned = cleaned[:-1].rstrip(".,;:!?")
+              try:
+                  parsed = urlsplit(cleaned)
+                  _ = parsed.port
+              except ValueError:
+                  return False
+              if parsed.scheme.lower() not in {"http", "https"}:
+                  return False
+              host = (parsed.hostname or "").lower().rstrip(".")
+              labels = host.split(".")
+              if len(labels) < 2:
+                  return False
+              if not all(_HOST_LABEL_RE.fullmatch(label) for label in labels):
+                  return False
+              return _TLD_RE.fullmatch(labels[-1]) is not None
+
+
+          def has_doi_or_url(entry: str) -> bool:
+              """Return true when entry contains a DOI or a valid HTTP(S) URL."""
+              if _DOI_RE.search(entry) is not None:
+                  return True
+              return any(
+                  _valid_http_url(match.group(0)) for match in _URL_CANDIDATE_RE.finditer(entry)
+              )
+
+
+          def sources_proof(
+              repo: str,
+              paths: Sequence[str],
+              body: str,
+              *,
+              numerical: Collection[str] | None = None,
+              repos_path: Path | None = None,
+          ) -> tuple[bool, str]:
+              """Reject a numerics PR with no Sources section or an entry lacking a DOI or URL."""
+              normalized = [normalize_path(path) for path in paths if path.strip()]
+              if not normalized:
+                  return True, "No files changed; no Sources section required."
+              if not is_numerics_pr(repo, normalized, numerical=numerical, repos_path=repos_path):
+                  if all(doc_path(path) for path in normalized):
+                      return True, "Docs-only pull request; no Sources section required."
+                  return True, "Not a numerics pull request; no Sources section required."
+              sections = sources_sections(body)
+              if not sections:
+                  return False, _SOURCES_MISSING
+              if len(sections) > 1:
+                  return False, _SOURCES_DUPLICATE
+              entries = sources_entries(sections[0])
+              if not entries:
+                  return False, _SOURCES_EMPTY
+              for index, entry in enumerate(entries, start=1):
+                  if not has_doi_or_url(entry):
+                      excerpt = " ".join(entry.split())[:60]
+                      return (
+                          False,
+                          f"Sources entry {index} ({excerpt}) has no DOI or URL. "
+                          "Add a DOI or an https:// URL to every entry under '## Sources'.",
+                      )
+              noun = "entry" if len(entries) == 1 else "entries"
+              return True, f"Sources section verified ({len(entries)} {noun} with DOI or URL)."
+
+
+          def scoped_paths(path: str, changed: list[str]) -> list[str]:
+              """Return the changed paths the Sources rule still covers.
+
+              path is the sources_scope module. It reads both sides from the checkout.
+              """
+              scope: dict = {"__name__": "sources_scope"}
+              exec(compile(Path(path).read_text(), path, "exec"), scope)
+
+              def git(*args: str) -> str | None:
+                  done = subprocess.run(["git", *args], capture_output=True, check=False)
+                  if done.returncode:
+                      return None
+                  try:
+                      return done.stdout.decode()
+                  except UnicodeDecodeError:
+                      return None
+
+              head = os.environ["HEAD_SHA"]
+              base = (git("merge-base", os.environ["BASE_SHA"], head) or "").strip()
+              files = git("ls-tree", "-r", "--name-only", head)
+              if not base or files is None:
+                  return changed
+
+              def read(name: str, side: str) -> str | None:
+                  return git("show", f"{base if side == 'base' else head}:{name}")
+
+              return scope["needs_sources"](changed, read, files.splitlines())
+
+
+          def sources_main() -> int:
+              """Check the numerics Sources section from REPO, CHANGED and PR_BODY."""
+              if "REPO" not in os.environ or "CHANGED" not in os.environ:
+                  print("::error::REPO and CHANGED are required.")
+                  return 1
+              repo = os.environ["REPO"].strip()
+              if not repo:
+                  print("::error::REPO is required.")
+                  return 1
+              changed = [
+                  line.strip() for line in os.environ["CHANGED"].splitlines() if line.strip()
+              ]
+              numerical: frozenset[str] | None = None
+              repos_path: Path | None = None
+              env_repos = os.environ.get("REPOS_JSON", "").strip()
+              env_flag = os.environ.get("NUMERICAL_REPO", "").strip().lower()
+              if env_repos:
+                  repos_path = Path(env_repos)
+              elif env_flag in {"1", "true"}:
+                  numerical = frozenset({repo.lower()})
+              elif env_flag in {"0", "false"}:
+                  numerical = frozenset()
+              elif env_flag:
+                  print("::error::NUMERICAL_REPO must be 0, 1, true, or false when set.")
+                  return 1
+              try:
+                  accepted, reason = sources_proof(
+                      repo,
+                      changed,
+                      os.environ.get("PR_BODY", ""),
+                      numerical=numerical,
+                      repos_path=repos_path,
+                  )
+                  module = os.environ.get("SOURCES_SCOPE", "")
+                  if not accepted and module and not scoped_paths(module, changed):
+                      accepted, reason = (
+                          True,
+                          "Only CI, settings or development changes; no Sources section required.",
+                      )
+              except (OSError, ValueError, TypeError) as error:
+                  print(f"::error::Could not check numerics Sources: {error}")
+                  return 1
+              level = "notice" if accepted else "error"
+              print(f"::{level}::{reason}")
+              return 0 if accepted else 1
+
+
           def parse_check_run_json(raw: str) -> CheckRun:
               obj = load_json(raw)
               if not isinstance(obj, dict):
@@ -857,6 +1453,8 @@ jobs:
 
           def main(argv: Sequence[str] = ()) -> int:
               mode = argv[0] if argv else "merge"
+              if mode == "sources":
+                  return sources_main()
               try:
                   repo = os.environ["REPO"]
                   pr_num = parse_pr_number(os.environ["PR"])
@@ -930,14 +1528,12 @@ jobs:
                   elif mode == "merge" and is_merge_tree_error(error):
                       reason = (
                           f"git merge-tree failed (exit {error.returncode}). "
-                          "Re-run this job, or comment '@coderabbitai full review' "
-                          "and '@cubic-dev-ai review' to review this head."
+                          f"Re-run this job, or {ASK_BOTS}."
                       )
                   else:
                       reason = (
                           "Could not verify merge ancestry, diffs, or parent reviews. "
-                          "Re-run this job, or comment '@coderabbitai full review' "
-                          "and '@cubic-dev-ai review' to review this head."
+                          f"Re-run this job, or {ASK_BOTS}."
                       )
                   level = "warning" if mode in ("merge", "agent-review") else "error"
                   print(f"::{level}::{reason}")
@@ -948,8 +1544,7 @@ jobs:
                       "Re-run this job to retry."
                       if mode == "agent-review"
                       else "Could not verify merge ancestry, diffs, or parent reviews. "
-                      "Re-run this job, or comment '@coderabbitai full review' "
-                      "and '@cubic-dev-ai review' to review this head."
+                      f"Re-run this job, or {ASK_BOTS}."
                   )
                   level = "warning" if mode in ("merge", "agent-review") else "error"
                   print(f"::{level}::{reason}")

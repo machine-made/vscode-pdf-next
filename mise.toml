@@ -1,9 +1,13 @@
+[tools]
+bun = "1.4.5"
+
 [tasks.prepare]
 description = "Install locked dependencies"
 run = "bun install --frozen-lockfile"
 
 [tasks.check]
 description = "Run check: bun fmt, bun check, eslint"
+depends = ["prepare"]
 run = [
   "bun fmt --check src/",
   "bun check --types node --lib es2022 --all",
