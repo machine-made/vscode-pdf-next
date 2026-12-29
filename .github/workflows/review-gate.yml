@@ -1368,6 +1368,35 @@ jobs:
               return True, f"Sources section verified ({len(entries)} {noun} with DOI or URL)."
 
 
+          def scoped_paths(path: str, changed: list[str]) -> list[str]:
+              """Return the changed paths the Sources rule still covers.
+
+              path is the sources_scope module. It reads both sides from the checkout.
+              """
+              scope: dict = {"__name__": "sources_scope"}
+              exec(compile(Path(path).read_text(), path, "exec"), scope)
+
+              def git(*args: str) -> str | None:
+                  done = subprocess.run(["git", *args], capture_output=True, check=False)
+                  if done.returncode:
+                      return None
+                  try:
+                      return done.stdout.decode()
+                  except UnicodeDecodeError:
+                      return None
+
+              head = os.environ["HEAD_SHA"]
+              base = (git("merge-base", os.environ["BASE_SHA"], head) or "").strip()
+              files = git("ls-tree", "-r", "--name-only", head)
+              if not base or files is None:
+                  return changed
+
+              def read(name: str, side: str) -> str | None:
+                  return git("show", f"{base if side == 'base' else head}:{name}")
+
+              return scope["needs_sources"](changed, read, files.splitlines())
+
+
           def sources_main() -> int:
               """Check the numerics Sources section from REPO, CHANGED and PR_BODY."""
               if "REPO" not in os.environ or "CHANGED" not in os.environ:
@@ -1401,6 +1430,12 @@ jobs:
                       numerical=numerical,
                       repos_path=repos_path,
                   )
+                  module = os.environ.get("SOURCES_SCOPE", "")
+                  if not accepted and module and not scoped_paths(module, changed):
+                      accepted, reason = (
+                          True,
+                          "Only CI, settings or development changes; no Sources section required.",
+                      )
               except (OSError, ValueError, TypeError) as error:
                   print(f"::error::Could not check numerics Sources: {error}")
                   return 1
