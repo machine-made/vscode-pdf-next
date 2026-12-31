@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libgbm1 libgtk-3-0 \
       libasound2 libxss1 libxkbfile1 libsecret-1-0 libxshmfence1 \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=oven/bun:1.3.13 /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=oven/bun:latest /usr/local/bin/bun /usr/local/bin/bun
 
 COPY . /src
 WORKDIR /src

@@ -499,7 +499,7 @@ VERSIONS: list[Version] = [
                     "package-lock.json, lib/main.mjs, lib/pdf.css, "
                     "src/test/suite/index.ts before editing any of "
                     "them. Confirm the prior version is 1.4.7 via "
-                    "`rg -n '\"version\": \"1.4.7\"' package.json "
+                    '`rg -n \'"version": "1.4.7"\' package.json '
                     "package-lock.json CHANGELOG.md README.md`."
                 ),
                 priority=2,
@@ -1609,14 +1609,8 @@ def main() -> None:
         sys.exit(".beads/ workspace missing; run `br init` first")
 
     # Safety net: if any bead with `migrated-from-plan` label exists, abort.
-    existing = json.loads(
-        br("list", "--json")
-        or "[]"
-    )
-    if any(
-        "migrated-from-plan" in (issue.get("labels") or [])
-        for issue in existing
-    ):
+    existing = json.loads(br("list", "--json") or "[]")
+    if any("migrated-from-plan" in (issue.get("labels") or []) for issue in existing):
         sys.exit(
             "beads with `migrated-from-plan` label already exist -- "
             "delete them first or back up `.beads/` before re-running"

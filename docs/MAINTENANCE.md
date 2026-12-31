@@ -32,9 +32,12 @@ Use the smallest useful check while iterating, then run all of this before relea
 
 ```bash
 bun install --frozen-lockfile
-bun run format:check
-bun run typecheck
-bun run lint
+bun fmt --no-script --check .
+bun check --no-script --types node --lib es2022 --all
+bun lint --no-script --type-aware --config lint.config.mjs .
+uv run --locked ruff format --check .
+uv run --locked ruff check .
+uv run --locked ty check --error-on-warning
 bun run test
 bun run package -- --no-dependencies
 bun run package:scan -- pdf-preview-next-<version>.vsix

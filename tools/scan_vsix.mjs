@@ -69,7 +69,9 @@ export function expectedPackageMainEntry(packageJsonSource) {
     relativeMain === '..' ||
     relativeMain.startsWith('../')
   ) {
-    throw new Error(`extension/package.json main is not package-relative: ${packageMain}`);
+    throw new Error(
+      `extension/package.json main is not package-relative: ${packageMain}`,
+    );
   }
 
   return `extension/${relativeMain}`;
@@ -176,14 +178,21 @@ function main() {
   let missingMainEntries;
   try {
     packageJsonSource = readVsixEntry(vsixPath, 'extension/package.json');
-    missingMainEntries = findMissingPackageMainEntry(entries, packageJsonSource);
+    missingMainEntries = findMissingPackageMainEntry(
+      entries,
+      packageJsonSource,
+    );
   } catch (error) {
-    console.error(`Could not verify extension/package.json main in ${basename(vsixPath)}.`);
+    console.error(
+      `Could not verify extension/package.json main in ${basename(vsixPath)}.`,
+    );
     console.error(messageFromError(error));
     process.exit(1);
   }
   if (missingMainEntries.length > 0) {
-    console.error(`Packaged extension main is missing from ${basename(vsixPath)}:`);
+    console.error(
+      `Packaged extension main is missing from ${basename(vsixPath)}:`,
+    );
     for (const entry of missingMainEntries) {
       console.error(`- ${entry}`);
     }

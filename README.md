@@ -68,13 +68,13 @@ Reading a blinding white PDF in a dark editor is miserable. vscode-pdf Next
 ships a full range of appearance modes — cycle them from the toolbar or pin
 one with `pdf-preview.appearance.theme`:
 
-| Mode       | What it does                                                              |
-| ---------- | ------------------------------------------------------------------------- |
-| `auto`     | Follows your VS Code theme for the viewer chrome.                         |
-| `dark`     | Dark viewer chrome, original page colors.                                 |
+| Mode       | What it does                                                                       |
+| ---------- | ---------------------------------------------------------------------------------- |
+| `auto`     | Follows your VS Code theme for the viewer chrome.                                  |
+| `dark`     | Dark viewer chrome, original page colors.                                          |
 | `night`    | PDF.js re-renders page content in dark colors — real dark pages, not a CSS filter. |
-| `reader`   | Warm e-reader sepia pages — comfortable reading without going dark.       |
-| `inverted` | Full-page inversion fallback for scanned or image-heavy PDFs.             |
+| `reader`   | Warm e-reader sepia pages — comfortable reading without going dark.                |
+| `inverted` | Full-page inversion fallback for scanned or image-heavy PDFs.                      |
 
 The toolbar button cycles **Night → Reader → Invert** — it never lands back on
 plain white pages. Shift+click (or Alt+click) it to go back to normal pages, or
@@ -137,16 +137,16 @@ code --install-extension pdf-preview-next-<version>.vsix --force
 
 ## Keyboard shortcuts
 
-| Keys                | Action                   |
-| ------------------- | ------------------------ |
-| `j` `k` `h` `l`     | Scroll                   |
-| `n` / `p` (or `.` / `,`) | Next / previous page |
-| `g` / `G`           | First / last page        |
-| `+` / `-`           | Zoom in / out            |
-| `Ctrl+F` / `Cmd+F`  | Find in document         |
-| `Ctrl+C` / `Cmd+C`  | Copy selected PDF text   |
-| `Ctrl+R` / `Cmd+R`  | Refresh the preview      |
-| `Esc`               | Close the find bar       |
+| Keys                     | Action                 |
+| ------------------------ | ---------------------- |
+| `j` `k` `h` `l`          | Scroll                 |
+| `n` / `p` (or `.` / `,`) | Next / previous page   |
+| `g` / `G`                | First / last page      |
+| `+` / `-`                | Zoom in / out          |
+| `Ctrl+F` / `Cmd+F`       | Find in document       |
+| `Ctrl+C` / `Cmd+C`       | Copy selected PDF text |
+| `Ctrl+R` / `Cmd+R`       | Refresh the preview    |
+| `Esc`                    | Close the find bar     |
 
 **vscode-pdf Next: Toggle Outline** has no default key. To bind one, add an
 entry to `keybindings.json` (**Preferences: Open Keyboard Shortcuts (JSON)**).
@@ -154,30 +154,34 @@ The key then works while a PDF preview is on screen, also when you type in the
 LaTeX file beside it:
 
 ```json
-{ "key": "ctrl+alt+o", "command": "pdf-preview.toggleOutline", "when": "pdf-preview-next.previewVisible" }
+{
+  "key": "ctrl+alt+o",
+  "command": "pdf-preview.toggleOutline",
+  "when": "pdf-preview-next.previewVisible"
+}
 ```
 
 ## Settings
 
-| Setting                              | Default    | Notes                                                                                    |
-| ------------------------------------ | ---------- | ---------------------------------------------------------------------------------------- |
-| `pdf-preview.default.cursor`         | `select`   | Default cursor tool: `select` or `hand`.                                                 |
-| `pdf-preview.default.scale`          | `auto`     | `auto`, `page-actual`, `page-fit`, `page-width`, or a numeric scale such as `1.25`.      |
-| `pdf-preview.default.sidebar`        | `false`    | Open the sidebar by default when the selected panel is available.                        |
-| `pdf-preview.default.sidebarPanel`   | `outline`  | Initial sidebar panel: `outline` or `thumbnails`.                                        |
-| `pdf-preview.default.scrollMode`     | `vertical` | `vertical`, `horizontal`, or `wrapped`.                                                  |
-| `pdf-preview.default.spreadMode`     | `none`     | `none`, `odd`, or `even`.                                                                |
-| `pdf-preview.reload.automatic`       | `true`     | Auto-refresh previews when the PDF changes; manual reload always remains available.      |
-| `pdf-preview.reload.debounceMs`      | `800`      | Delay after file-change notifications before refreshing.                                 |
-| `pdf-preview.reload.closeOnDelete`   | `false`    | Close previews when a PDF is deleted; keep disabled for build tools that replace files.  |
-| `pdf-preview.appearance.theme`       | `auto`     | `auto`, `light`, `dark`, `night`, `reader`, `dark-pages`, or `inverted`.                 |
-| `pdf-preview.appearance.pageGap`     | `normal`   | `compact`, `normal`, or `wide`.                                                          |
-| `pdf-preview.copy.autoCopySelection` | `false`    | Opt-in clipboard write when selected PDF text is released with the mouse.                |
-| `pdf-preview.printCommand`           | empty      | Restricted custom print command; `{{file}}` is the PDF path. Runs without a shell and is ignored in untrusted workspaces. |
-| `pdf-preview.pdfNext.path`           | empty      | Path to pdf-next for **Open in pdf-next**; empty finds it on `PATH` and in the install folders. Restricted. |
-| `pdf-preview.pdfNext.saveBeforeOpen` | `true`     | Save an edited file before opening it in pdf-next.                                       |
-| `pdf-preview.pdfNext.showInTitleBar` | `true`     | Show the **Open in pdf-next** button on the PDF preview.                                 |
-| `pdf-preview.pdfNext.showInMarkdownTitleBar` | `false` | Show the same button on Markdown editors.                                         |
+| Setting                                      | Default    | Notes                                                                                                                     |
+| -------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `pdf-preview.default.cursor`                 | `select`   | Default cursor tool: `select` or `hand`.                                                                                  |
+| `pdf-preview.default.scale`                  | `auto`     | `auto`, `page-actual`, `page-fit`, `page-width`, or a numeric scale such as `1.25`.                                       |
+| `pdf-preview.default.sidebar`                | `false`    | Open the sidebar by default when the selected panel is available.                                                         |
+| `pdf-preview.default.sidebarPanel`           | `outline`  | Initial sidebar panel: `outline` or `thumbnails`.                                                                         |
+| `pdf-preview.default.scrollMode`             | `vertical` | `vertical`, `horizontal`, or `wrapped`.                                                                                   |
+| `pdf-preview.default.spreadMode`             | `none`     | `none`, `odd`, or `even`.                                                                                                 |
+| `pdf-preview.reload.automatic`               | `true`     | Auto-refresh previews when the PDF changes; manual reload always remains available.                                       |
+| `pdf-preview.reload.debounceMs`              | `800`      | Delay after file-change notifications before refreshing.                                                                  |
+| `pdf-preview.reload.closeOnDelete`           | `false`    | Close previews when a PDF is deleted; keep disabled for build tools that replace files.                                   |
+| `pdf-preview.appearance.theme`               | `auto`     | `auto`, `light`, `dark`, `night`, `reader`, `dark-pages`, or `inverted`.                                                  |
+| `pdf-preview.appearance.pageGap`             | `normal`   | `compact`, `normal`, or `wide`.                                                                                           |
+| `pdf-preview.copy.autoCopySelection`         | `false`    | Opt-in clipboard write when selected PDF text is released with the mouse.                                                 |
+| `pdf-preview.printCommand`                   | empty      | Restricted custom print command; `{{file}}` is the PDF path. Runs without a shell and is ignored in untrusted workspaces. |
+| `pdf-preview.pdfNext.path`                   | empty      | Path to pdf-next for **Open in pdf-next**; empty finds it on `PATH` and in the install folders. Restricted.               |
+| `pdf-preview.pdfNext.saveBeforeOpen`         | `true`     | Save an edited file before opening it in pdf-next.                                                                        |
+| `pdf-preview.pdfNext.showInTitleBar`         | `true`     | Show the **Open in pdf-next** button on the PDF preview.                                                                  |
+| `pdf-preview.pdfNext.showInMarkdownTitleBar` | `false`    | Show the same button on Markdown editors.                                                                                 |
 
 Settings prefixed `pdf-preview.default.*` and appearance/copy settings can be
 overridden per workspace folder or resource. Reload settings are global because
@@ -185,16 +189,16 @@ they control file watching rather than rendering defaults.
 
 ## Commands
 
-| Command                                               | Behavior                                                                       |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `vscode-pdf Next: Open Preview`                       | Open the selected PDF with this viewer.                                        |
-| `vscode-pdf Next: Open Externally`                    | Open the active PDF with the system PDF handler.                               |
-| `vscode-pdf Next: Refresh Preview`                    | Refresh without losing page, zoom, scroll, or sidebar state.                   |
-| `vscode-pdf Next: Open in System Viewer for Printing` | Open the PDF in your default PDF app for native printing.                      |
-| `vscode-pdf Next: Print Directly to Default Printer`  | Advanced: run `pdf-preview.printCommand` or submit to the default CUPS printer. |
-| `vscode-pdf Next: Reset View State`                   | Clear saved page, zoom, scroll, and sidebar state for the active PDF.          |
+| Command                                               | Behavior                                                                            |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `vscode-pdf Next: Open Preview`                       | Open the selected PDF with this viewer.                                             |
+| `vscode-pdf Next: Open Externally`                    | Open the active PDF with the system PDF handler.                                    |
+| `vscode-pdf Next: Refresh Preview`                    | Refresh without losing page, zoom, scroll, or sidebar state.                        |
+| `vscode-pdf Next: Open in System Viewer for Printing` | Open the PDF in your default PDF app for native printing.                           |
+| `vscode-pdf Next: Print Directly to Default Printer`  | Advanced: run `pdf-preview.printCommand` or submit to the default CUPS printer.     |
+| `vscode-pdf Next: Reset View State`                   | Clear saved page, zoom, scroll, and sidebar state for the active PDF.               |
 | `vscode-pdf Next: Toggle Outline`                     | Show the outline of the PDF on screen, or hide the sidebar if it shows the outline. |
-| `vscode-pdf Next: Open in pdf-next`                   | Open the selected PDF, Markdown or image files in the pdf-next app.            |
+| `vscode-pdf Next: Open in pdf-next`                   | Open the selected PDF, Markdown or image files in the pdf-next app.                 |
 
 The toolbar also provides one-click controls for external open, appearance
 mode cycling, sidebar toggling, printing, manual refresh, and an auto-reload
@@ -232,18 +236,18 @@ publishing gated behind a protected environment. Details in
 
 ## Identity (same family as vscode-diff Next)
 
-| | **vscode-pdf Next** | **vscode-diff Next** |
-| -- | ------------------- | -------------------- |
-| Repository | `machine-made/vscode-pdf-next` | `machine-made/vscode-diff-next` |
-| Display name | `vscode-pdf Next by machine-made` | `vscode-diff Next` |
-| Package name | `pdf-preview-next` | `diff-next` |
-| Install id | `RicardoFrantz.pdf-preview-next` | `RicardoFrantz.diff-next` |
-| Command prefix | `vscode-pdf Next: …` | `vscode-diff Next: …` |
+|                | **vscode-pdf Next**               | **vscode-diff Next**            |
+| -------------- | --------------------------------- | ------------------------------- |
+| Repository     | `machine-made/vscode-pdf-next`    | `machine-made/vscode-diff-next` |
+| Display name   | `vscode-pdf Next by machine-made` | `vscode-diff Next`              |
+| Package name   | `pdf-preview-next`                | `diff-next`                     |
+| Install id     | `RicardoFrantz.pdf-preview-next`  | `RicardoFrantz.diff-next`       |
+| Command prefix | `vscode-pdf Next: …`              | `vscode-diff Next: …`           |
 
 Both are made by machine-made; the publisher id for both, on the Marketplace
 and on Open VSX, is **RicardoFrantz**. Both repos share the same conventions:
 `main` branch, `vX.Y.Z` tags, tag-driven release workflow with attached VSIX,
-eslint 9 flat config, and a documented security model.
+Bun format, lint and type checks, and a documented security model.
 
 ## Coming from `tomoki1207.vscode-pdf`?
 
@@ -256,7 +260,7 @@ much-loved extension. What you gain:
 - View-state restore, dark reading modes, outline/thumbnail sidebars.
 - Active maintenance, a documented security model, and automated releases.
 
-This extension is intentionally a *previewer*, not a PDF editor: editing,
+This extension is intentionally a _previewer_, not a PDF editor: editing,
 persistent annotations, page rearranging, and cloud sync are out of scope —
 it stays small, fast, and auditable.
 

@@ -8,7 +8,10 @@ import { assertViewerContract } from './viewer_contract.mjs';
 const vendoredVersion = (await readFile('lib/PDFJS_VERSION', 'utf8')).match(
   /Version:\s*([\d.]+)/,
 )?.[1];
-assert.ok(vendoredVersion, 'lib/PDFJS_VERSION must record the vendored version.');
+assert.ok(
+  vendoredVersion,
+  'lib/PDFJS_VERSION must record the vendored version.',
+);
 const packageDescription = JSON.parse(
   await readFile('package.json', 'utf8'),
 ).description;
@@ -26,8 +29,14 @@ const mainSource = await readFile('lib/main.mjs', 'utf8');
 const polyfillsSource = await readFile('lib/polyfills.mjs', 'utf8');
 const coreSource = await readFile('lib/pdfjs/build/pdf.min.mjs', 'utf8');
 const viewerSource = await readFile('lib/pdfjs/web/pdf_viewer.mjs', 'utf8');
-const workerSource = await readFile('lib/pdfjs/build/pdf.worker.min.mjs', 'utf8');
-const workerWrapperSource = await readFile('lib/pdf.worker-wrapper.mjs', 'utf8');
+const workerSource = await readFile(
+  'lib/pdfjs/build/pdf.worker.min.mjs',
+  'utf8',
+);
+const workerWrapperSource = await readFile(
+  'lib/pdf.worker-wrapper.mjs',
+  'utf8',
+);
 const webviewSource = await readFile('out/src/pdfPreview.js', 'utf8');
 const stylesSource = await readFile('lib/pdf.css', 'utf8');
 

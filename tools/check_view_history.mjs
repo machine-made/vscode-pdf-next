@@ -199,7 +199,9 @@ async function runChecks(drop) {
     const armed = await state();
     record(
       'both-stacks-pending',
-      armed.page === TARGET_PAGE && !armed.backDisabled && !armed.forwardDisabled,
+      armed.page === TARGET_PAGE &&
+        !armed.backDisabled &&
+        !armed.forwardDisabled,
       `page=${armed.page} backDisabled=${armed.backDisabled} forwardDisabled=${armed.forwardDisabled}`,
     );
     // Reload while both stacks hold entries that pre-date the reload.
@@ -223,7 +225,8 @@ async function runChecks(drop) {
     const backToTargetAfter = await go('#historyBack', 'backDisabled');
     record(
       'back-to-target-after-reload',
-      backToTargetAfter.clicked && atPosition(backToTargetAfter.measured, target),
+      backToTargetAfter.clicked &&
+        atPosition(backToTargetAfter.measured, target),
       `page=${backToTargetAfter.measured.page} offsetError=${offsetError(backToTargetAfter.measured, target)}px`,
     );
     const backAfter = await go('#historyBack', 'backDisabled');

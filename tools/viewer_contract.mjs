@@ -23,7 +23,11 @@ function assertViewHistory(context) {
   );
   history.push(A);
   history.push(B);
-  assert.deepEqual(flags(), [true, false], `${context}: push must enable Back.`);
+  assert.deepEqual(
+    flags(),
+    [true, false],
+    `${context}: push must enable Back.`,
+  );
   assert.deepEqual(
     [history.back(C), ...flags()],
     [B, true, true],

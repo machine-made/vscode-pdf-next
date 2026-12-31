@@ -1,11 +1,17 @@
+[tools]
+bun = "latest"
+
 [tasks.prepare]
 description = "Install locked dependencies"
 run = "bun install --frozen-lockfile"
 
 [tasks.check]
-description = "Run check: bun fmt, bun check, eslint"
+description = "Run check: bun fmt, bun lint, bun check, ruff, ty"
 run = [
-  "bun fmt --check src/",
-  "bun check --types node --lib es2022 --all",
-  "bun run lint",
+  "bun fmt --no-script --check .",
+  "bun lint --no-script --type-aware --config lint.config.mjs .",
+  "bun check --no-script --types node --lib es2022 --all",
+  "uv run --locked ruff format --check .",
+  "uv run --locked ruff check .",
+  "uv run --locked ty check --error-on-warning",
 ]

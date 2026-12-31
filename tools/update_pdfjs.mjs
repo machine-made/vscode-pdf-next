@@ -92,7 +92,9 @@ async function main() {
     : Object.values(packResult);
 
   if (packInfo.integrity !== config.integrity) {
-    throw new Error(`Integrity mismatch: ${packInfo.integrity} !== ${config.integrity}`);
+    throw new Error(
+      `Integrity mismatch: ${packInfo.integrity} !== ${config.integrity}`,
+    );
   }
 
   // Repo-relative, forward-slashed, and never absolute: run() already sets cwd
@@ -103,9 +105,13 @@ async function main() {
   run('tar', ['-xzf', tarball, '-C', config.workDirectory]);
 
   await Promise.all(
-    config.remove.map((p) => fs.rm(repoPath(p), { recursive: true, force: true })),
+    config.remove.map((p) =>
+      fs.rm(repoPath(p), { recursive: true, force: true }),
+    ),
   );
-  await Promise.all(config.copy.map((entry) => copyEntry(sourceDirectory, entry)));
+  await Promise.all(
+    config.copy.map((entry) => copyEntry(sourceDirectory, entry)),
+  );
   await applyPatches(config.patch ?? []);
 
   const versionContent = [
