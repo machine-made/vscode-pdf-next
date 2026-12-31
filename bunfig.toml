@@ -7,7 +7,14 @@ ignorePatterns = ["lib/pdfjs/"]
 typeAware = true
 inferGlobals = true
 maxWarnings = 0
-ignorePatterns = ["lib/pdfjs/", "out/", "dist/", ".vscode-test/", ".claude/", ".scratch/"]
+ignorePatterns = [
+  "lib/pdfjs/",
+  "out/",
+  "dist/",
+  ".vscode-test/",
+  ".claude/",
+  ".scratch/",
+]
 
 # Node scripts: extension host, tools, and the esbuild config.
 [[lint.overrides]]
@@ -1226,7 +1233,11 @@ window = "readonly"
 
 # Probe scripts evaluate browser APIs from Node.
 [[lint.overrides]]
-files = ["tools/perf_scroll_probe.mjs", "tools/webview_harness.mjs", "tools/check_view_history.mjs"]
+files = [
+  "tools/perf_scroll_probe.mjs",
+  "tools/webview_harness.mjs",
+  "tools/check_view_history.mjs",
+]
 
 [lint.overrides.globals]
 AI = "readonly"
