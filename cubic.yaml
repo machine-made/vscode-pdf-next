@@ -1,12 +1,13 @@
 # yaml-language-server: $schema=https://cubic.dev/schema/cubic-repository-config.schema.json
-# vscode-pdf-next: cubic reviews every pull request automatically, up to its
-# 50,000-line ceiling. The vendored PDF.js and generated files are skipped.
+# vscode-pdf-next: cubic reviews a pull request only on request, before a release
+# (@cubic-dev-ai review), up to its 50,000-line ceiling.
+# The vendored PDF.js and generated files are skipped.
 version: 1
 
 reviews:
-  enabled: true
+  enabled: false              # only on request, before a release
   sensitivity: medium
-  incremental_commits: true
+  incremental_commits: false
   check_drafts: false
   custom_instructions: |
     vscode-pdf-next is a VS Code extension that shows PDFs in a webview with

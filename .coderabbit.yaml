@@ -1,4 +1,5 @@
-# vscode-pdf-next: CodeRabbit reviews every pull request automatically.
+# vscode-pdf-next: CodeRabbit reviews a pull request only on request, before a release
+# (@coderabbitai review).
 # This file merges with machine-made's central config (machine-made/coderabbit)
 # through inheritance: true. vscode-pdf-next is public, where CodeRabbit is free.
 # Schema: https://coderabbit.ai/integrations/schema.v2.json
@@ -16,8 +17,8 @@ reviews:
   sequence_diagrams: false
 
   auto_review:
-    enabled: true               # every non-draft PR
-    auto_pause_after_reviewed_commits: 0   # and every push, without pausing
+    enabled: false              # only on request, before a release
+    auto_pause_after_reviewed_commits: 0
     drafts: false               # sessions open PRs ready; drafts wait
     base_branches: [".*"]
     ignore_title_keywords: ["[wip]", "[skip review]"]
