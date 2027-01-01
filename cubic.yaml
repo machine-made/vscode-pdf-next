@@ -5,6 +5,8 @@
 version: 1
 
 reviews:
+  # Stops automatic reviews only. A comment "@cubic-dev-ai review this PR" still
+  # starts one: https://docs.cubic.dev/ai-review/ai-review-settings (FAQ).
   enabled: false              # only on request, before a release
   sensitivity: medium
   incremental_commits: false
