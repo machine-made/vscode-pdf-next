@@ -12,6 +12,7 @@ node_modules/**
 .work/**
 .mypy_cache/**
 .ruff_cache/**
+.venv/**
 .pytest_cache/**
 **/__pycache__/**
 *.tgz
@@ -31,9 +32,12 @@ src/test/fixtures/**
 .gitignore
 .nvmrc
 mise.toml
-.prettierrc.json
+bunfig.toml
+lint.config.mjs
+mise.lock
+pyproject.toml
+uv.lock
 tsconfig.json
-eslint.config.mjs
 esbuild.config.mjs
 package-lock.json
 tools/**

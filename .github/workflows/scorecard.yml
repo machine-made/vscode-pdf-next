@@ -18,8 +18,8 @@ jobs:
     # Scorecard rejects a manual run on a non-default branch
     if: github.event_name != 'workflow_dispatch' || github.ref_name == github.event.repository.default_branch
     permissions:
-      security-events: write   # upload SARIF to code scanning
-      id-token: write          # publish results to the OpenSSF API
+      security-events: write # upload SARIF to code scanning
+      id-token: write # publish results to the OpenSSF API
       contents: read
       actions: read
     steps:

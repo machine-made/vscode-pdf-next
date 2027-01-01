@@ -69,15 +69,19 @@ environment with required reviewers before adding publish tokens.
    bun run update:pdfjs
    ```
 
-3. Verify with `bun run typecheck`, `bun run lint`, `bun run test`, and
+3. Verify with `bun check --no-script --types node --lib es2022 --all`, `bun lint --no-script --type-aware --config lint.config.mjs .`, `bun run test`, and
    `bun run package:scan -- <vsix>`.
 
 ## Build from source
 
 ```bash
 bun install --frozen-lockfile
-bun run typecheck
-bun run lint
+bun fmt --no-script --check .
+bun lint --no-script --type-aware --config lint.config.mjs .
+bun check --no-script --types node --lib es2022 --all
+uv run --locked ruff format --check .
+uv run --locked ruff check .
+uv run --locked ty check --error-on-warning
 bun run test
 bun run package -- --no-dependencies
 bun run package:scan -- pdf-preview-next-<version>.vsix
@@ -89,7 +93,9 @@ Useful scripts:
 | -------------------------------- | ----------------------------------------------------- |
 | `bun run compile`                | Compile TypeScript to `out/` for the test runner.     |
 | `bun run bundle`                 | Bundle the extension host to `dist/extension.js`.     |
-| `bun run typecheck`              | Run TypeScript without emitting files.                |
+| `bun run typecheck`              | Run `bun check` without emitting files.               |
+| `bun run lint`                   | Run `bun lint` with the project lint config.          |
+| `bun run format:check`           | Run `bun fmt` in check mode.                          |
 | `bun run watch`                  | Run TypeScript and esbuild watchers together.         |
 | `bun run package:scan:test`      | Unit-test the VSIX scanner matchers.                  |
 | `bun run package:scan -- <vsix>` | Verify release package contents and viewer contracts. |

@@ -2,7 +2,10 @@
 
 ## Unreleased
 
+## 2.7.1
+
 - The extension is on the [Open VSX Registry](https://open-vsx.org/extension/RicardoFrantz/pdf-preview-next) under the same id, `RicardoFrantz.pdf-preview-next`, for VSCodium and other editors that install from there (#23). The README has an Open VSX badge and install note
+- The root check uses the latest Bun for format, lint and types, and Ruff and ty for the Python tools
 
 ## 2.7.0
 
@@ -170,7 +173,7 @@ Typst loop, where the document is reloaded hundreds of times in a session.
   a `patch` list, fails the update loudly if PDF.js changes around it, and is
   checked again against the shipped bytes.
 - **A half-written PDF is waited out, not shown as an error.** The file watcher
-  fires when a build *starts* writing, so the first read often landed on a
+  fires when a build _starts_ writing, so the first read often landed on a
   truncated file; the viewer failed to parse it, kept the previous version and
   retried, flashing `Could not refresh PDF` on the way to a perfectly good
   document. The bytes are now checked for the `%%EOF` trailer before they are

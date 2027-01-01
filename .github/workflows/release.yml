@@ -52,6 +52,9 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@3d267786b128fe76c2f16a390aa2448b815359f3 # v2.1.2
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
       - name: Validate release tag and package version
         id: validate_release
         run: |
@@ -94,9 +97,12 @@ jobs:
 
       - name: Verify
         run: |
-          bun run format:check
-          bun run lint
-          bun run typecheck
+          bun fmt --no-script --check .
+          bun lint --no-script --type-aware --config lint.config.mjs .
+          bun check --no-script --types node --lib es2022 --all
+          uv run --locked ruff format --check .
+          uv run --locked ruff check .
+          uv run --locked ty check --error-on-warning
           bun run package:scan:test
           xvfb-run -a bun run test
 

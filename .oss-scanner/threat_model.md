@@ -1,6 +1,7 @@
 # Threat model: vscode-pdf-next (Marketplace: pdf-preview-next)
 
 ## What this project does and where untrusted input enters
+
 A VS Code extension that opens `*.pdf` files in a custom editor. The extension host
 (Node, `src/`) reads the file and sends its bytes to a webview, where a vendored copy
 of Mozilla PDF.js (`lib/pdfjs/`) renders it. Our viewer code in the webview is
@@ -8,6 +9,7 @@ of Mozilla PDF.js (`lib/pdfjs/`) renders it. Our viewer code in the webview is
 `lib/pdf.worker-wrapper.mjs`.
 
 Untrusted input:
+
 - The PDF file. Assume every PDF is hostile: users open papers, invoices and
   attachments from anywhere. This includes links, outlines, annotations, forms,
   embedded fonts and images, and JavaScript actions inside the PDF.
@@ -23,6 +25,7 @@ Trusted: user settings, and workspace settings in a trusted workspace. The print
 command in a trusted workspace runs by design.
 
 ## Components that matter most / least
+
 - Most: the webview Content Security Policy and nonce handling (`src/pdfPreview.ts`);
   the message contract (`src/webviewContract.ts`); PDF link handling
   (`resolvePdfLinkTarget`, `open-pdf-link`), which must accept only relative links to
@@ -46,6 +49,7 @@ command in a trusted workspace runs by design.
 - Out of scope: `tools/` (release and packaging scripts), `docs/`, test fixtures.
 
 ## How to exercise it
+
 - `xvfb-run -a node ./out/src/test/runTest.js` runs the integration tests in the VS
   Code build already in `.vscode-test/` (version 1.95.0). Test PDFs are in
   `src/test/fixtures/` (including `broken.pdf`, `password.pdf`, link and outline cases).
@@ -53,6 +57,7 @@ command in a trusted workspace runs by design.
 - `node ./tools/scan_vsix.mjs <file.vsix>` checks a packaged extension.
 
 ## How we rate severity
+
 - Critical: a PDF that runs code in the extension host (Node), runs a program on the
   machine, or reads or writes files outside what the viewer needs, with no user action
   beyond opening the file.
@@ -64,6 +69,7 @@ command in a trusted workspace runs by design.
 - Low: a PDF that crashes or freezes the viewer tab; spoofed UI inside the webview.
 
 ## Anything to leave alone
+
 - A slow or failed render of a valid but large PDF.
 - The trusted-workspace `pdf-preview.printCommand`, which runs an operator-chosen
   program by design (it is launched without a shell).

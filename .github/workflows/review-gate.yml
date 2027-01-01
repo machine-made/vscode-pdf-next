@@ -10,7 +10,7 @@ permissions:
   checks: read
   contents: read
   issues: read
-  pull-requests: read   # list the PR commits
+  pull-requests: read # list the PR commits
 # A newer push to the same PR cancels the run that still polls the older commit.
 concurrency:
   group: review-gate-${{ github.event.pull_request.number }}

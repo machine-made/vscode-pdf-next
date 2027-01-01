@@ -31,7 +31,10 @@
     // shipped: PDF.js loads it only with useWorkerFetch=true. The CMYK ICC
     // profile in iccs/ works only through qcms, so it is not shipped either.
     { "from": "wasm/openjpeg.wasm", "to": "lib/pdfjs/wasm/openjpeg.wasm" },
-    { "from": "wasm/LICENSE_OPENJPEG", "to": "lib/pdfjs/wasm/LICENSE_OPENJPEG" },
+    {
+      "from": "wasm/LICENSE_OPENJPEG",
+      "to": "lib/pdfjs/wasm/LICENSE_OPENJPEG",
+    },
     {
       "from": "wasm/LICENSE_PDFJS_OPENJPEG",
       "to": "lib/pdfjs/wasm/LICENSE_PDFJS_OPENJPEG",
